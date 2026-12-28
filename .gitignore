@@ -1,0 +1,13 @@
+# Allowlist distributable files. Keep real editorial data outside this tree.
+*
+!.gitignore
+!README.md
+!index.html
+!main.mjs
+!test.mjs
+!AGENTS.md
+!docs/
+!docs/guide.md
+!docs/privacy.md
+!docs/automation.md
+!LICENSE
