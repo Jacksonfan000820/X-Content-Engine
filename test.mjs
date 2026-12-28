@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
-import {HOUR,web,postID,heat,candidate,merge,labels,composePrompt,route,hackerNews,parseTrending,recap} from './main.mjs';
+import {HOUR,web,postID,heat,candidate,merge,labels,composePrompt,route,hackerNews,parseTrending,collect,rankingText,recap} from './main.mjs';
 
 const now=Date.parse('2025-01-15T06:00:00Z');
 const t=h=>new Date(now+h*HOUR).toISOString();
@@ -169,4 +169,65 @@ test('review carries current copy and source links without history or approval n
   assert.equal(data.voice,'a b');
   assert.doesNotMatch(prompt,/earlier-copy|internal-note/);
   assert.equal(c.state,'待初校');
+});
+
+const article=(period='today',total='2,048',added='512')=>
+  '<article class="Box-row"><h2><a href="/sample/project">Project</a></h2>'+
+  '<a href="/sample/project/forks">777</a><a class="Link" href="/sample/project/stargazers">'+
+  '<svg><title>star</title></svg> '+total+'</a><span>'+added+' stars '+period+'</span></article>';
+test('rank, gain and total reach both writer and reviewer without confusing forks',()=>{
+  const [s]=parseTrending(article(),t(0));
+  assert.equal(rankingText(s),'第1名，单日新增 512 星，累计 2,048 星');
+  const c=merge([],[s],now)[0];
+  route([c],c,'select',facts,now);
+  c.source={...s,stars:900};
+  for(const review of [false,true]){
+    const data=JSON.parse(composePrompt(c,'',review).split('\n').at(-1));
+    assert.equal(data.ranking.stars,512);assert.equal(data.ranking.totalStars,2048);
+    assert.equal(data.ranking.proof,s.proof);assert.equal(data.ranking.at,t(0));
+    assert.equal(data.ranking.rank,1);assert.equal(data.summary,rankingText(s));
+  }
+});
+test('omit unknown counts, retain zero, never turn weekly or monthly gains into daily heat',()=>{
+  for(const bad of ['','8k','1,2','1.2k']) {
+    const [s]=parseTrending(article('today',bad,'0'),t(0));
+    assert.equal(s.totalStars,undefined);
+    assert.equal(rankingText(s),'第1名，单日新增 0 星');
+  }
+  for(const [period,window] of [['this week','weekly'],['this month','monthly']]){
+    const [s]=parseTrending(article(period),t(0),window);
+    assert.equal(s.periodStars,512);assert.equal(s.stars,undefined);
+    assert.deepEqual(heat(s,null,now),[]);
+    assert.deepEqual(parseTrending(article(period),t(0),'daily'),[]);
+  }
+  assert.equal(rankingText(row({board:'sample',metric:'次下载',dailyCount:100,totalCount:2000})),'样本或评测范围内，第8名，累计 2,000次下载');
+  assert.equal(rankingText(row({metric:'次下载',dailyCount:0,totalCount:2000})),'第8名，单日新增 0次下载，累计 2,000次下载');
+});
+test('three verticals, deduplicated context, missing sources, and no rank qualification for sample',async()=>{
+  const scan=await collect(async url=>{
+    if(url.includes('topstories')) throw Error('offline');
+    if(url.includes('trending')) return article(url.includes('weekly')?'this week':url.includes('monthly')?'this month':'today');
+    const topic=new URL(url).searchParams.get('q').split(' ')[0].split(':')[1];
+    if(topic==='seedance')return {incomplete_results:true,items:[]};
+    return {incomplete_results:false,items:[{full_name:'sample/project',stargazers_count:2048},
+      {full_name:'sample/'+topic,stargazers_count:5}]};
+  });
+  assert.equal(scan.partial,true);
+  assert.equal(scan.coverage.filter(s=>!s.available).length,2);
+  const [first,...rest]=scan.items;
+  assert.equal(first.board,'daily');assert.equal(first.contextBoards.length,7);
+  assert.equal(rest.length,5);
+  for(const area of ['AI 视频','小游戏','独立开发'])assert.ok(rest.some(s=>s.scope.includes(area)));
+  for(const s of rest){
+    assert.equal(s.rank,2);assert.equal(s.totalStars,5);assert.equal(s.stars,undefined);
+    assert.deepEqual(heat(s,null,Date.parse(scan.at)),[]);
+  }
+  assert.deepEqual((await collect(async()=>{throw Error('offline')})).items,[]);
+});
+
+test('repository descriptions cannot supply daily gains or overwrite a sample rank',()=>{
+  const html=article().replace('</h2>','</h2><p>9,999 stars today</p>');
+  assert.equal(parseTrending(html,t(0))[0].stars,512);
+  const prior=row({at:t(-1),board:'sample',rank:12,totalStars:100});
+  assert.deepEqual(heat(row({rank:12,totalStars:300}),prior,now),[]);
 });
