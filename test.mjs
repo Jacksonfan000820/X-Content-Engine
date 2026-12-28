@@ -129,3 +129,44 @@ test('demo UI keeps edits separate from approval and escapes untrusted text',()=
   assert.ok(app.el('desk').innerHTML.includes('&#60;b&#62;Test&#60;/b&#62;'));
   assert.equal(app.record().versions.length,0);
 });
+
+test('brief, writer, revision and checker share the public editorial standard',()=>{
+  const guide=readFileSync(new URL('./AGENTS.md',import.meta.url),'utf8');
+  const section=guide.split('## 写作与原创标准\n\n')[1].split('\n\n## 热度门槛')[0];
+  const [writing,review]=section.split('\n\n## 独立初校步骤\n\n');
+  const {go,c}=fixture();
+  const brief=composePrompt(c,'');
+  assert.match(brief,/未核实的线索只列待补证/);
+  go('select',facts);
+  const writer=composePrompt(c,'写给小店主');
+  go('draft',{body:'draft-one'});
+  const checker=composePrompt(c,'',true);
+  go('return',{version:1,reason:'internal-note'});
+  const revision=composePrompt(c,'');
+  for(const prompt of [brief,writer,revision,checker]){
+    assert.match(prompt,/产品人和商业案例分析师/);
+    assert.match(prompt,/逐段换词、翻译拼接/);
+    assert.match(prompt,/正文写明归属/);
+    assert.match(prompt,/2–4 个自然段/);
+    for(const rule of writing.split('\n\n')) assert.ok(prompt.includes(rule));
+  }
+  for(const rule of review.split('\n\n')) assert.ok(checker.includes(rule));
+  assert.match(checker,/原文缺失时列为待补证/);
+  assert.match(checker,/AI 初校不能代替人工通过/);
+  assert.match(revision,/退修意见/);
+  assert.doesNotMatch(revision,/draft-one|internal-note/);
+  assert.match(writer,/写给小店主/);
+});
+test('review carries current copy and source links without history or approval notes',()=>{
+  const {go,c}=fixture();
+  go('select',facts);go('draft',{body:'earlier-copy'});
+  go('return',{version:1,reason:'internal-note'});
+  go('draft',{body:'current-copy'});
+  const prompt=composePrompt(c,'a\nb',true);
+  const data=JSON.parse(prompt.split('\n').at(-1));
+  assert.equal(data.draft,'current-copy');assert.equal(data.version,2);
+  assert.equal(data.primary,facts.primary);assert.equal(data.independent,facts.independent);
+  assert.equal(data.voice,'a b');
+  assert.doesNotMatch(prompt,/earlier-copy|internal-note/);
+  assert.equal(c.state,'待初校');
+});
