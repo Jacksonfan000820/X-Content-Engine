@@ -121,9 +121,13 @@ test('demo UI keeps edits separate from approval and escapes untrusted text',()=
   for(const [k,v] of Object.entries(facts))app.el(k).value=String(v);
   app.el('confirm').checked=true;click('select');
   assert.match(app.el('desk').innerHTML,/选题策划卡/);
+  const draftView=app.el('desk').innerHTML;
+  const example=draftView.indexOf('店主把订单收据导进去');
+  assert.ok(example>=0 && draftView.indexOf('单看运费有什么用')>example);
   app.el('plan').value='<b>sample-plan</b>';
   app.el('body').value='Short post';click('draft');
   assert.match(app.el('desk').innerHTML,/逻辑校对清单/);
+  assert.match(app.el('desk').innerHTML,/产品稿加做读者复述检查/);
   assert.ok(app.el('desk').innerHTML.includes('&#60;b&#62;sample-plan&#60;/b&#62;'));
   app.el('proofnote').value='checked';click('proof');click('approve');
   assert.equal(app.record().state,'待分发');
@@ -255,4 +259,25 @@ test('planning notes stay with their version and out of prompts and approved cop
   go('proof',{version:2,note:'checked'});
   go('approve',{version:2,human:true});
   assert.equal(c.versions.at(-1).body,body);
+});
+
+test('product examples precede analysis in briefs, writing, revisions and independent review',()=>{
+  const {go,c}=fixture();
+  const brief=composePrompt(c,'');
+  go('select',facts);
+  const writer=composePrompt(c,'简洁');
+  go('draft',{body:'Example'});
+  const review=composePrompt(c,'',true);
+  go('return',{version:1,reason:'missing use case'});
+  const revision=composePrompt(c,'');
+  for(const prompt of [brief,writer,revision,review]){
+    assert.match(prompt,/先让读者看懂产品，再分析背后的逻辑/);
+    assert.match(prompt,/用一个具体例子讲清用法/);
+    assert.match(prompt,/没测过该产品的研究只能作背景/);
+    assert.match(prompt,/非产品题不硬套/);
+    assert.match(prompt,/周期排名、单日新增和累计数据/);
+  }
+  assert.match(review,/只读进入分析前的正文/);
+  assert.match(review,/都退修并指出缺哪一步/);
+  assert.doesNotMatch(writer,/产品稿加做读者复述检查/);
 });
