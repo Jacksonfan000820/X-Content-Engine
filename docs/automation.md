@@ -34,14 +34,14 @@ node main.mjs report "$HOME/.xce-data/PRIVATE-backup.json"
 
 - `scan` 不带目录时将 JSON 输出到标准输出。指定仓库外的绝对目录时原子替换 `scan.json`。请把示例路径换成自己的目录。
 - `watch` 使用同一个目录，完成一轮后等一小时。可用 `node main.mjs watch "$HOME/.xce-data"`，按 Ctrl+C 停止。单进程运行，设备休眠或关闭后不再采集。可由外部调度器按时调用 `scan`。两种模式任选一种。
-- `brief` 输出候选证据和通用写稿任务。新线索尚未核实，缺一手或独立材料时先补证。不会向任何模型发送信息。
+- `brief` 输出候选证据和通用写稿任务。任务要求先做选题策划，按题选择主写法和篇幅。新线索尚未核实，缺一手或独立材料时先补证。不会向任何模型发送信息。
 - `report` 在私有环境中读取网页导出的备份，输出两个观察窗口的聚合数据。把上面的示例文件名替换为实际名称。
 
 每轮只存最新公开快照。要保留两次快照，请在覆盖前分别导入工作台，或在自己的私有环境另存。掉线或解析失败不代表没有热点。`coverage` 分列来源、可用状态和数量。`partial: true` 表示至少一项请求失败、搜索结果不完整或基础榜单不足 10 条。主题样本允许少于 10 条。全线失败时不覆盖旧文件，单轮命令返回非零。按快照里的 `at` 检查新鲜度。
 
 ## 可扩展的接口
 
-`main.mjs` 导出 `candidate`、`heat`、`merge`、`route`、`composePrompt` 和 `recap` 等纯逻辑接口。`test.mjs` 里有构造线索、校验热度、人工审批及回执的完整例子。以 ISO 时间传输，网页统一显示北京时间。
+`main.mjs` 导出 `candidate`、`heat`、`merge`、`route`、`composePrompt` 和 `recap` 等纯逻辑接口。`test.mjs` 里有构造线索、校验热度、人工审批及回执的完整例子。起草时可用 `route` 的 `draft` 操作传入可选字符串 `plan`，只随私有版本保存。用 `composePrompt(record, voice, true)` 生成包含逻辑校对步骤的独立初校任务。以 ISO 时间传输，网页统一显示北京时间。
 
 导入包采用 `kind` 等于 `xce-scan-v1` 的 JSON。`items` 数组内每项需含 `title, url, platform, scope, proof, at`。排名类另填 `board`（即时 live、日 daily、周 weekly、月 monthly、样本与评测 sample）与 `rank`。原帖另填 `original: true`、`published` 和实际读数。`stars` 仅指日榜当日新增，`totalStars` 为累计星数，`periodStars` 为周榜或月榜对应增量。其他单品可填 `metric` 单位、`dailyCount` 日增和 `totalCount` 累计数。`proof` 是热度证据，`url` 是原始链接。每轮导入上限 500 条，单个工作区最多 1000 条。始终使用可信快照。
 

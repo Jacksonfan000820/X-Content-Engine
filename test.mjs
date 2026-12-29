@@ -120,7 +120,11 @@ test('demo UI keeps edits separate from approval and escapes untrusted text',()=
   assert.equal(app.record().state,'线索');
   for(const [k,v] of Object.entries(facts))app.el(k).value=String(v);
   app.el('confirm').checked=true;click('select');
+  assert.match(app.el('desk').innerHTML,/选题策划卡/);
+  app.el('plan').value='<b>sample-plan</b>';
   app.el('body').value='Short post';click('draft');
+  assert.match(app.el('desk').innerHTML,/逻辑校对清单/);
+  assert.ok(app.el('desk').innerHTML.includes('&#60;b&#62;sample-plan&#60;/b&#62;'));
   app.el('proofnote').value='checked';click('proof');click('approve');
   assert.equal(app.record().state,'待分发');
   assert.ok(!app.el('desk').innerHTML.includes('data-act="publish"'));
@@ -147,10 +151,16 @@ test('brief, writer, revision and checker share the public editorial standard',(
     assert.match(prompt,/产品人和商业案例分析师/);
     assert.match(prompt,/逐段换词、翻译拼接/);
     assert.match(prompt,/正文写明归属/);
-    assert.match(prompt,/2–4 个自然段/);
+    assert.match(prompt,/一句话主旨/);
+    for(const name of ['抽丝剥茧型','产品拆解型','商业算账型','认知反转型','亲身代入型','生活观察型'])
+      assert.ok(prompt.includes(name));
+    assert.match(prompt,/不按字数退稿/);
+    assert.doesNotMatch(prompt,/通常\s*100[–-]160/);
     for(const rule of writing.split('\n\n')) assert.ok(prompt.includes(rule));
   }
   for(const rule of review.split('\n\n')) assert.ok(checker.includes(rule));
+  assert.match(checker,/上一段如何引出下一段/);
+  assert.match(checker,/试删末段/);
   assert.match(checker,/原文缺失时列为待补证/);
   assert.match(checker,/AI 初校不能代替人工通过/);
   assert.match(revision,/退修意见/);
@@ -230,4 +240,19 @@ test('repository descriptions cannot supply daily gains or overwrite a sample ra
   assert.equal(parseTrending(html,t(0))[0].stars,512);
   const prior=row({at:t(-1),board:'sample',rank:12,totalStars:100});
   assert.deepEqual(heat(row({rank:12,totalStars:300}),prior,now),[]);
+});
+
+test('planning notes stay with their version and out of prompts and approved copy',()=>{
+  const {go,c}=fixture();
+  go('select',facts);
+  go('draft',{body:'v1',plan:'private-outline-one'});
+  go('return',{version:1,reason:'new angle'});
+  assert.doesNotMatch(composePrompt(c,''),/private-outline/);
+  const body='示例'.repeat(420);
+  go('draft',{body,plan:'private-outline-two'});
+  assert.deepEqual(c.versions.map(v=>v.plan),['private-outline-one','private-outline-two']);
+  assert.doesNotMatch(composePrompt(c,'',true),/private-outline/);
+  go('proof',{version:2,note:'checked'});
+  go('approve',{version:2,human:true});
+  assert.equal(c.versions.at(-1).body,body);
 });
